@@ -14,7 +14,7 @@ constexpr float PART_SCALE = 0.7f;   // 目・口の「大きさ」だけを小�
 // 画面は約10.5ドットで1mm。顔の座標は2倍で描くので、顔の座標の1 ≒ 0.19mm
 constexpr float EYE_SPACING = 0.6f;  // 目と目の間隔（1.0 でライブラリと同じ。小さいほど目が寄る。0.75→0.6 で片目 約2mm 内側）
 constexpr float FACE_CENTER_X = 160; // 目を寄せる時の中心（320×240 のまん中）
-constexpr float EYE_DOWN = 31;       // 目を下（口の方）へずらす量（顔の座標。15→31 で 約3mm 下）
+constexpr float EYE_DOWN = 21;       // 目を下（口の方）へずらす量（顔の座標。15→31 で 約3mm 下。目と口が近く見えたので 31→21 で 約2mm 上へ）
 constexpr float EYE_R      = 8;
 // ライブラリの元の値は、右の目が 3 下（y=96）、口が 3 右にずれていて左右非対称。
 // 画面の左の目を基準に、160 を中心にした左右対称にそろえた
