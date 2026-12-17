@@ -14,7 +14,7 @@ constexpr float PART_SCALE = 0.7f;   // 目・口の「大きさ」だけを小�
 // 画面は約10.5ドットで1mm。顔の座標は2倍で描くので、顔の座標の1 ≒ 0.19mm
 constexpr float EYE_SPACING = 0.6f;  // 目と目の間隔（1.0 でライブラリと同じ。小さいほど目が寄る。0.75→0.6 で片目 約2mm 内側）
 constexpr float FACE_CENTER_X = 160; // 目を寄せる時の中心（320×240 のまん中）
-constexpr float EYE_DOWN = 21;       // 目を下（口の方）へずらす量（顔の座標。15→31 で 約3mm 下。目と口が近く見えたので 31→21 で 約2mm 上へ）
+constexpr float EYE_DOWN = 21;       // 目を下（口の方）へずらす量（顔の座標。15→31 で 約3mm 下。プレストークでは目と口が近く見えたので 31→21 で 約2mm 上へ）
 constexpr float EYE_R      = 8;
 // ライブラリの元の値は、右の目が 3 下（y=96）、口が 3 右にずれていて左右非対称。
 // 画面の左の目を基準に、160 を中心にした左右対称にそろえた
@@ -88,5 +88,48 @@ constexpr uint32_t BAT_READ_MS = 60000;
 constexpr uint32_t BAT_GREEN   = 0x34C759;
 constexpr uint32_t BAT_YELLOW  = 0xFFCC00;
 constexpr uint32_t BAT_RED     = 0xFF3B30;
+
+// ======== Watch（スタックチャン時計の、時計らしいモード）========
+// 表情・喋る・ミュートは同じ。顔は回さない（まっすぐのまま）。加えて:
+//   ・周りに 60 個の目盛（5分ごとは長め）
+//   ・点いている時にタッチすると、順番に出す:
+//       ① 短針: 指している所の目盛がピンク
+//       ② 長針: 12時の位置から LED の線がぐるっと回って、今の「分」で止まる
+//       ③ 口が縦長に開いて、日付（年・月・日・曜日）
+//     タッチから10秒たつか、もう一度タッチすると全部消える
+//   ・画面を点けるためのタッチでは、何も出さない
+constexpr uint32_t WATCH_SCREEN_OFF_MS = 60UL * 1000;  // Watch は1分で消す（目盛が動かないので焼き付き対策）
+constexpr int      WATCH_BAT_Y = 398;                   // 電池（下の目盛とぶつからないように上げる）
+
+// 目盛（画面の中心からの半径。画面の半径は約233）
+constexpr int      TICK_R_OUT    = 228;
+constexpr int      TICK_LEN      = 10;   // 1分ごと
+constexpr int      TICK_LEN_BIG  = 22;   // 5分ごと
+constexpr float    TICK_W        = 1.2f; // 太さの半分
+constexpr float    TICK_W_BIG    = 2.6f;
+constexpr uint32_t COL_TICK      = 0x505058;
+constexpr uint32_t COL_TICK_BIG  = 0x9A9AA4;
+
+// LED の線（目盛の内側の輪）
+constexpr int      LED_R         = 200;  // 線の真ん中の半径
+constexpr int      LED_W         = 6;    // 線の太さ
+constexpr int      LED_GLOW      = 6;    // 外側のにじみの幅
+constexpr int      LED_HEAD_R    = 9;    // 先の光の玉
+constexpr uint32_t COL_LED       = 0x40D8FF;
+constexpr uint32_t HOUR_LEAD_MS  = 400;  // タッチして短針（ピンク）が出てから、長針が回り始めるまで
+constexpr uint32_t SWEEP_MS      = 800;  // 12時から今の分まで回る時間（最後はゆっくり止まる）。回り終わると口が開いて日付
+
+// 短針（ピンク）: 短針が指している所の目盛をピンクにする
+constexpr uint32_t COL_HOUR       = 0xFF4FD8;  // ピンク
+constexpr int      HOUR_MARK_LEN  = 26;        // ピンクの目盛の長さ（5分ごとの目盛より少し長い）
+constexpr float    HOUR_MARK_W    = 3.4f;
+
+// 日付の口（画面のドット）。顔の座標では FACE_SCALE で割る
+constexpr int      DATE_W_PX     = 92;
+constexpr int      DATE_H_PX     = 140;
+constexpr int      DATE_PAD_PX   = 8;
+constexpr float    DATE_CY       = 158;   // 口の中心（顔の座標。ふつうの口は 148）
+constexpr uint32_t DATE_OPEN_MS  = 220;   // 口が開く・閉じる時間
+constexpr uint32_t DATE_SHOW_MS  = 10000; // タッチしてから、短針・長針・日付を全部消すまで
 
 }  // namespace stackchan

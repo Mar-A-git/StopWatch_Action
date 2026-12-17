@@ -4,14 +4,14 @@ M5Stack StopWatch を手に着けて、アクションで遊ぶためのファ�
 
 | フォルダ | 内容 |
 |---|---|
-| [stackchan_watch](stackchan_watch/) | **スタックチャン時計＋かめはめ波**（新しい版）。起動メニューで、短針と同じに回るスタックチャン時計・かめはめ波（左・右）・自分のモード（空き）を切り替える |
+| [stackchan_watch](stackchan_watch/) | **スタックチャン時計＋Watch＋プレストーク＋かめはめ波**（新しい版）。起動メニューで、スタックチャン時計・Watch（日付も出る時計）・プレストーク（2台で声を送り合う）・かめはめ波・ユーザー設定（自分のモードを作る場所）を切り替える |
 | [kamehameha](kamehameha/) | **かめはめ波**（最初の版。note の記事の手順はこちら）。2台を左右の手のひらに着けて、向かい合わせて溜め、両手を突き出して撃つ（光・声・振動つき） |
 | [rssi_check](rssi_check/) | 2台の ESP-NOW の受信レベル（RSSI）を画面に出す実験機。かめはめ波の判定の値は、これで測った |
 
 > ⚠ **ドラゴンボールの「かめはめ波」をイメージした、非公式のファンメイドです。**
 > 原作・権利者とは関係ありません。MIT ライセンスはこのリポジトリのプログラムだけに適用されます。
 > 「かめはめ波」などの名前や表現を使う時は、各自で権利に気をつけてください。
-> スタックチャン時計も、スタックチャンの非公式のファンメイドです。
+> スタックチャン時計・Watch も、スタックチャンの非公式のファンメイドです。
 
 解説記事（note）
 - かめはめ波（kamehameha・rssi_check）: [修行したらアレが出せちゃった件の報告](https://note.com/mar_69/n/n1c664bc42495)
@@ -19,7 +19,7 @@ M5Stack StopWatch を手に着けて、アクションで遊ぶためのファ�
 
 ## 必要なもの
 
-- M5Stack StopWatch（C152）… かめはめ波は2台。このファームウェアは StopWatch でだけ動作を確認しています
+- M5Stack StopWatch（C152）… かめはめ波とプレストークは2台。このファームウェアは StopWatch でだけ動作を確認しています
 - データ通信ができる USB-C ケーブル（付属のケーブルは充電専用のことがあります）
 - VS Code ＋ PlatformIO
 
@@ -33,9 +33,9 @@ StopWatch を腕時計として着けるための取り付けベースとプロ�
 
 ## はじめかた
 
-**スタックチャン時計とかめはめ波を両方使う（新しい版）**
+**スタックチャン時計・Watch・プレストーク・かめはめ波を使う（新しい版）**
 
-1. [stackchan_watch](stackchan_watch/) を書き込む（プログラムと声の2つ。かめはめ波は2台とも同じものを書き込む）
+1. [stackchan_watch](stackchan_watch/) を書き込む（プログラムと声の2つ。かめはめ波とプレストークは2台とも同じものを書き込む）
 2. メニューでモードを選ぶ。A と B を同時に 1.5秒押すと、いつでもメニューに戻れる
 
 **かめはめ波だけ（最初の版）**
@@ -59,7 +59,7 @@ StopWatch を腕時計として着けるための取り付けベースとプロ�
 
 - プログラム: [MIT License](LICENSE)
 - スタックチャンは、ししかわさん（Shinya Ishikawa）が生み出したロボットです。
-  スタックチャン時計の顔は [M5Stack-Avatar](https://github.com/stack-chan/m5stack-avatar)（Copyright (c) 2018 Shinya Ishikawa, MIT License）をもとにしています（全文は LICENSE の Third-party notice）
+  スタックチャン時計・Watch・プレストークの顔は [M5Stack-Avatar](https://github.com/stack-chan/m5stack-avatar)（Copyright (c) 2018 Shinya Ishikawa, MIT License）をもとにしています（全文は LICENSE の Third-party notice）
 - 声: **VOICEVOX:ずんだもん**（`kamehameha/data/voice/`・`stackchan_watch/data/`）
   - この WAV には MIT ライセンスは適用されません
   - 使う・改造して配る時は、クレジット「VOICEVOX:ずんだもん」を付け、

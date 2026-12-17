@@ -20,6 +20,22 @@ FaceState face;
 FaceState drawn;           // 最後に描いた状態（変わった時だけ描き直す）
 bool      firstDraw = true;
 
+// ---- Watch（時計らしいモード）----
+bool     watch = false;
+bool     ledShown = false;       // LED の線（長針）を出しているか
+bool     showing = false;        // タッチしてから順番に出している途中（短針 → 長針 → 日付）
+uint32_t showStartMs = 0;
+bool     hourShown = false;      // 短針（ピンクの目盛）を出しているか
+float    hourDeg = 0;            // 短針の角度（12時が 0）。Watch は顔を回さず、これでピンクの目盛と矢印を出す
+float    drawnHourDeg = -1;
+int      drawnShown = 0;         // 最後に描いた時の hourShown / ledShown
+float    ledDeg = 0;             // LED の線の先の角度（12時が 0、時計回り）
+float    drawnLedDeg = -1;
+bool     dateWant = false;       // 日付の口を開けたい
+uint32_t dateAnimMs = 0;         // 口の開き具合を最後に進めた時刻
+bool     touchPrev = false;
+bool     ignoreTouchUntilRelease = false;  // 画面を点けたタッチは、日付を出さない
+
 // まばたき
 uint32_t nextBlinkMs = 0;
 uint32_t blinkEndMs = 0;
@@ -53,7 +69,7 @@ bool     speakHasVoice = false;
 // 消灯中にボタンAで起こした時は、離すまでAを無視する（表情が変わらないように）
 bool ignoreAUntilRelease = false;
 
-// ---- 消灯・スリープ ----
+// ---- 消灯・スリープ----
 // ・USB 給電中: 画面だけ消す。CPU は起きたまま（loop の中で、触る・押すと点く）
 // ・電池: 画面を消して CPU も眠らせる（ライトスリープ）。ボタンかタッチで起きて、続きから動く
 constexpr int PIN_BTN_A = 2;      // 押すと LOW
@@ -72,6 +88,9 @@ void sleepUntilWake() {
   Serial.flush();
   M5.Display.sleep();
   screenOn = false;
+  showing = false;  // 次に点いた時は、何も出していない状態から
+  dateWant = false;
+  face.dateOpen = 0;
   if (usb) return;  // 起こすのは loop の中で
 
   // 電池: 起きた時の「プツッ」対策で、眠る前にスピーカーを止める
@@ -117,6 +136,135 @@ float clockAngle() {
   return ((dt.time.hours % 12) * 60 + dt.time.minutes) * 0.5f;
 }
 
+// ---- Watch: 目盛・LED の線・日付 ----
+uint16_t col565(uint32_t c, float k = 1.0f) {
+  return spr.color565((uint8_t)(((c >> 16) & 0xFF) * k), (uint8_t)(((c >> 8) & 0xFF) * k), (uint8_t)((c & 0xFF) * k));
+}
+
+// 今の「分」の角度（1分で6度）。デモ（早送り）の時は、短針の角度から計算する
+float minuteAngle() {
+  if (demo) return fmodf(hourDeg * 12.0f, 360.0f);
+  m5::rtc_datetime_t dt;
+  if (!M5.Rtc.getDateTime(&dt) || dt.date.year < 2025) return 0;
+  return dt.time.minutes * 6.0f;
+}
+
+// 輪の一部を塗る（角度は 12時が 0、時計回り）。fillArc は 3時が 0 なので 270 ずらす。360 をまたぐ所は分ける
+void ringArc(int r0, int r1, float from, float to, uint16_t c) {
+  for (float a = from; a < to; a += 6.0f) {
+    const float b = fminf(to, a + 6.0f);
+    float s = fmodf(270.0f + a, 360.0f);
+    float e = s + (b - a);
+    if (e > 360.0f) {
+      spr.fillArc(CX, CY, r0, r1, s, 360.0f, c);
+      spr.fillArc(CX, CY, r0, r1, 0.0f, e - 360.0f, c);
+    } else {
+      spr.fillArc(CX, CY, r0, r1, s, e, c);
+    }
+  }
+}
+
+void polar(float deg, float r, float& x, float& y) {
+  const float rad = deg * (float)M_PI / 180.0f;
+  x = CX + sinf(rad) * r;
+  y = CY - cosf(rad) * r;
+}
+
+void drawDial(float led, float hourDeg) {
+  if (!ledShown) led = -1;  // まだタッチしていない時は、LED の線を出さない（目盛だけ）
+  const uint16_t ledCol = col565(COL_LED);
+  const uint16_t pink = col565(COL_HOUR);
+  // LED の線（にじみ → 芯）
+  if (led > 0.5f) {
+    ringArc(LED_R - LED_W / 2 - LED_GLOW, LED_R + LED_W / 2 + LED_GLOW, 0, led, col565(COL_LED, 0.22f));
+    ringArc(LED_R - LED_W / 2, LED_R + LED_W / 2, 0, led, ledCol);
+  }
+  // 60 個の目盛。LED の線が通った所は光る
+  for (int i = 0; i < 60; i++) {
+    const bool big = i % 5 == 0;
+    const float deg = i * 6.0f;
+    float x0, y0, x1, y1;
+    polar(deg, TICK_R_OUT, x0, y0);
+    polar(deg, TICK_R_OUT - (big ? TICK_LEN_BIG : TICK_LEN), x1, y1);
+    const bool lit = deg <= led + 0.01f;
+    const uint16_t c = lit ? (big ? ledCol : col565(COL_LED, 0.7f)) : col565(big ? COL_TICK_BIG : COL_TICK);
+    spr.drawWideLine(x0, y0, x1, y1, big ? TICK_W_BIG : TICK_W, c);
+  }
+  // 短針: 指している所の目盛をピンクにする（タッチした時だけ）
+  if (hourShown) {
+    const int idx = ((int)lroundf(hourDeg / 6.0f)) % 60;
+    const float deg = idx * 6.0f;
+    float x0, y0, x1, y1;
+    polar(deg, TICK_R_OUT + 2, x0, y0);
+    polar(deg, TICK_R_OUT - HOUR_MARK_LEN, x1, y1);
+    spr.drawWideLine(x0, y0, x1, y1, HOUR_MARK_W, pink);
+  }
+  if (led < 0) return;
+  // 先の光の玉（長針の先）
+  float hx, hy;
+  polar(led, LED_R, hx, hy);
+  spr.fillCircle((int)hx, (int)hy, LED_HEAD_R + 4, col565(COL_LED, 0.3f));
+  spr.fillCircle((int)hx, (int)hy, LED_HEAD_R, ledCol);
+  spr.fillCircle((int)hx, (int)hy, LED_HEAD_R / 2, spr.color565(0xE8, 0xFA, 0xFF));
+}
+
+// 口の中の4行: 年2桁・月・日・曜日
+void fillDate() {
+  static const char* const WEEK[7] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
+  m5::rtc_datetime_t dt;
+  if (!M5.Rtc.getDateTime(&dt) || dt.date.year < 2025) {
+    for (auto& l : face.date) strcpy(l, "--");
+    return;
+  }
+  snprintf(face.date[0], 4, "%02d", dt.date.year % 100);
+  snprintf(face.date[1], 4, "%02d", dt.date.month);
+  snprintf(face.date[2], 4, "%02d", dt.date.date);
+  snprintf(face.date[3], 4, "%s", WEEK[dt.date.weekDay % 7]);
+}
+
+// タッチ: 点いている時に触ると、順番に出す
+//   ① 短針（ピンクの目盛）→ ② 長針（LED の線が 12時から今の分まで回る）→ ③ 口が開いて日付
+// 触ってから DATE_SHOW_MS（10秒）たつか、もう一度触ると、全部消す
+void watchUpdate(uint32_t now, bool touched) {
+  if (ignoreTouchUntilRelease) {
+    if (!touched) ignoreTouchUntilRelease = false;
+  } else if (touched && !touchPrev) {
+    if (showing) {
+      showing = false;
+    } else {
+      fillDate();
+      showing = true;
+      showStartMs = now;
+      Serial.printf("[WATCH] show  date %s/%s/%s %s\n", face.date[0], face.date[1], face.date[2], face.date[3]);
+    }
+  }
+  touchPrev = touched;
+  if (showing && now - showStartMs >= DATE_SHOW_MS) showing = false;
+
+  const uint32_t t = now - showStartMs;
+  const float target = minuteAngle();
+  hourShown = showing;
+  ledShown = showing && t >= HOUR_LEAD_MS;
+  dateWant = showing && t >= HOUR_LEAD_MS + SWEEP_MS;
+  if (ledShown) {
+    // 12時から今の分まで回って止まる（最後はゆっくり）
+    const float p = (t - HOUR_LEAD_MS) / (float)SWEEP_MS;
+    if (p >= 1.0f) {
+      ledDeg = target;
+    } else {
+      const float k = 1.0f - (1.0f - p) * (1.0f - p) * (1.0f - p);
+      ledDeg = target * k;
+    }
+  } else {
+    ledDeg = 0;
+  }
+
+  // 口の開け閉め（DATE_OPEN_MS かけて）
+  const float step = (now - dateAnimMs) / (float)DATE_OPEN_MS;
+  dateAnimMs = now;
+  face.dateOpen = dateWant ? fminf(1.0f, face.dateOpen + step) : fmaxf(0.0f, face.dateOpen - step);
+}
+
 void readBattery(uint32_t now) {
   batLevel = M5.Power.getBatteryLevel();
   batCharging = M5.Power.isCharging() == m5::Power_Class::is_charging;
@@ -152,15 +300,23 @@ void drawBattery(int cx, int cy, int level, bool charging) {
 
 bool sameFace(const FaceState& a, const FaceState& b) {
   return fabsf(a.angleDeg - b.angleDeg) < 0.01f && a.exp == b.exp && a.eyesOpen == b.eyesOpen &&
-         fabsf(a.mouthOpen - b.mouthOpen) < 0.01f && a.sleeping == b.sleeping && a.zzzMs == b.zzzMs;
+         fabsf(a.mouthOpen - b.mouthOpen) < 0.01f && a.sleeping == b.sleeping && a.zzzMs == b.zzzMs &&
+         fabsf(a.dateOpen - b.dateOpen) < 0.01f &&
+         // 開き切った・閉じ切った瞬間は必ず描き直す（日付の文字は開き切った時だけ描くので。
+         // 差が 0.01 未満だと描き直さず、次のまばたきまで文字が出なかった）
+         (a.dateOpen >= 1.0f) == (b.dateOpen >= 1.0f) && (a.dateOpen > 0) == (b.dateOpen > 0) && memcmp(a.date, b.date, sizeof(a.date)) == 0;
 }
 
 void render() {
   spr.fillScreen(TFT_BLACK);
+  if (watch) drawDial(ledDeg, hourDeg);
+  drawnHourDeg = hourDeg;
+  drawnShown = (hourShown ? 1 : 0) | (ledShown ? 2 : 0);
   drawFace(spr, CX, CY + FACE_OFFSET_Y, face);
-  drawBattery(CX, BAT_Y, batLevel, batCharging);
+  drawBattery(CX, watch ? WATCH_BAT_Y : BAT_Y, batLevel, batCharging);
   spr.pushSprite(0, 0);
   drawn = face;
+  drawnLedDeg = ledDeg;
   drawnBat = batLevel;
   drawnCharging = batCharging;
   firstDraw = false;
@@ -182,14 +338,19 @@ void wake(uint32_t now) {
     M5.Display.wakeup();
     screenOn = true;
     firstDraw = true;
-    netTimeOnWake();
+    if (watch) {
+      // 点けたタッチでは何も出さない（短針・長針・日付は、点いてからのタッチで）
+      showing = hourShown = ledShown = false;
+      ignoreTouchUntilRelease = M5.Touch.getCount() > 0 || pinLow(PIN_TOUCH_INT);
+    }
     Serial.println("[SLEEP] screen on");
   }
 }
 
 }  // namespace
 
-void begin() {
+void begin(bool watchMode) {
+  watch = watchMode;
   W = M5.Display.width();
   H = M5.Display.height();
   CX = W / 2 + 1;  // 画面の中心の補正（実機で測った値）
@@ -208,17 +369,16 @@ void begin() {
   const uint32_t now = millis();
   nextBlinkMs = now + randBetween(BLINK_INTERVAL_MIN, BLINK_INTERVAL_MAX);
   lastActiveMs = now;
+  dateAnimMs = now;
   readBattery(now);
   voice::begin();
-  netTimeBegin(now);
-  Serial.printf("[SC] start  mute=%d  angle=%.1f\n", muted, clockAngle());
+  Serial.printf("[SC] start  %s  mute=%d  angle=%.1f\n", watch ? "watch" : "stackchan", muted, clockAngle());
 }
 
 void loop() {
   M5.update();
   const uint32_t now = millis();
 
-  netTimeUpdate(now);
 
   const bool touched = M5.Touch.getCount() > 0;
   const bool anyButton = M5.BtnA.isPressed() || M5.BtnB.isPressed();
@@ -259,7 +419,11 @@ void loop() {
     Serial.printf("[DEMO] %s\n", demo ? "ON (fast)" : "OFF");
   } else if (M5.BtnB.wasClicked() && !speaking) {
     if (muted) Serial.println("[SPEAK] sleeping (muted) -> no voice");
-    else startSpeaking(now);
+    else {
+      showing = false;  // Watch: 喋る時は日付・針を消して、口パクにする
+      dateWant = false;
+      startSpeaking(now);
+    }
   }
 
   // 寝ている時の Zzz（ZZZ_FRAME_MS ごとに描き直す）
@@ -282,10 +446,12 @@ void loop() {
   // 回転
   if (demo) {
     const float deg = demoStartDeg + (now - demoStartMs) / 60000.0f * 0.5f * DEMO_SPEED;
-    face.angleDeg = fmodf(deg, 360.0f);
+    hourDeg = fmodf(deg, 360.0f);
   } else {
-    face.angleDeg = clockAngle();
+    hourDeg = clockAngle();
   }
+  // Watch は顔を回さない（まっすぐのまま）。短針はピンクの目盛と矢印で出す
+  face.angleDeg = watch ? 0 : hourDeg;
 
   // まばたき（居眠りの時も、時々まばたきする）
   if (now >= nextBlinkMs) {
@@ -294,15 +460,22 @@ void loop() {
   }
   face.eyesOpen = now >= blinkEndMs;
 
+  // Watch: タッチで日付・LED の線（回転の角度が決まってから。デモの時は分の角度を短針から出すので）
+  if (watch) watchUpdate(now, touched);
+
   // 電池
   if (now - batReadMs >= BAT_READ_MS) readBattery(now);
 
   // 消灯（電池の時はライトスリープ。USB 給電中は画面だけ消す）
-  if (SCREEN_OFF_ENABLED && screenOn && !speaking && !netTimeBusy() && now - lastActiveMs >= SCREEN_OFF_MS) {
+  if (SCREEN_OFF_ENABLED && screenOn && !speaking &&
+      now - lastActiveMs >= (watch ? WATCH_SCREEN_OFF_MS : SCREEN_OFF_MS)) {
     sleepUntilWake();
   }
 
-  if (screenOn && (firstDraw || !sameFace(face, drawn) || batLevel != drawnBat ||
+  if (screenOn && (firstDraw || !sameFace(face, drawn) || fabsf(ledDeg - drawnLedDeg) > 0.05f ||
+                   fabsf(hourDeg - drawnHourDeg) > 0.01f ||
+                   drawnShown != ((hourShown ? 1 : 0) | (ledShown ? 2 : 0)) ||
+                   batLevel != drawnBat ||
                    batCharging != drawnCharging)) {
     render();
   }

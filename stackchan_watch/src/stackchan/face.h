@@ -1,8 +1,7 @@
 // スタックチャンの顔を、回転させて描く
 //
 // 顔の形（目・口の位置と、表情ごとの目の形）は M5Stack-Avatar
-// （https://github.com/stack-chan/m5stack-avatar  Copyright (c) 2018 Shinya Ishikawa, MIT License）
-// の標準の顔をもとにしている。ライセンスの全文はリポジトリの LICENSE の Third-party notice。
+// （Copyright (c) Shinya Ishikawa, MIT License）の標準の顔をもとにしている。
 // ライブラリは 320×240 の画像を作ってから拡大・回転するので、丸い大きな画面だと
 // ギザギザになる。そこで、目・口などを「円・四角・三角・線」として、
 // 回転させた座標で直接描く（どの角度でもなめらか）。
@@ -24,6 +23,8 @@ struct FaceState {
   float      mouthOpen = 0;      // 0〜1（口パク）
   bool       sleeping = false;   // ミュート中は寝ている（目を閉じて Zzz）
   uint32_t   zzzMs = 0;          // Zzz のアニメーションの時刻
+  float      dateOpen = 0;       // Watch: 0〜1。日付を出す縦長の口の開き具合（1で日付の文字が出る）
+  char       date[4][4] = {};    // Watch: 口の中の4行（年2桁・月・日・曜日）
 };
 
 // 顔を描く（cx, cy は画面上の顔の中心）

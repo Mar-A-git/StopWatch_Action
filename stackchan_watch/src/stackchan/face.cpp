@@ -131,6 +131,41 @@ void zzz(uint32_t ms) {
   }
 }
 
+// Watch: 日付の口の中身（白地に黒い字）。回転して貼るので、別の小さな絵に描いておく
+M5Canvas* dateSpr = nullptr;
+
+void dateMouth(const FaceState& s, uint16_t fg) {
+  const float t = s.dateOpen > 1 ? 1 : s.dateOpen;
+  // ふつうの閉じた口 → 縦長の四角へ、なめらかに形を変える
+  const float w0 = MOUTH_MAX_W * PART_SCALE, h0 = MOUTH_MIN_H * PART_SCALE;
+  const float w1 = DATE_W_PX / FACE_SCALE, h1 = DATE_H_PX / FACE_SCALE;
+  const float w = w0 + (w1 - w0) * t, h = h0 + (h1 - h0) * t;
+  const float cy = MOUTH_Y + (DATE_CY - MOUTH_Y) * t;
+  rect(MOUTH_X - w / 2, cy - h / 2, w, h, fg);
+  if (t < 1) return;
+
+  if (!dateSpr) {
+    dateSpr = new M5Canvas(G);
+    dateSpr->setColorDepth(16);
+    dateSpr->createSprite(DATE_W_PX, DATE_H_PX);
+  }
+  dateSpr->fillScreen(fg);
+  dateSpr->setFont(&fonts::FreeSansBold18pt7b);
+  dateSpr->setTextDatum(middle_center);
+  dateSpr->setTextColor(TFT_BLACK, fg);
+  const float pitch = (DATE_H_PX - 2 * DATE_PAD_PX) / 4.0f;
+  for (int i = 0; i < 4; i++) {
+    dateSpr->drawString(s.date[i], DATE_W_PX / 2, (int)(DATE_PAD_PX + pitch * (i + 0.5f)) + 1);
+  }
+  // 顔と一緒に回す。ただし逆さま（3時〜9時の向こう側）になる時は 180度回して、字が逆さに見えないようにする
+  float a = fmodf(s.angleDeg, 360.0f);
+  if (a < 0) a += 360;
+  if (a > 90 && a < 270) a += 180;
+  int ox, oy;
+  X.apply(MOUTH_X, cy, ox, oy);
+  dateSpr->pushRotateZoomWithAA(G, ox, oy, a, 1.0f, 1.0f);
+}
+
 }  // namespace
 
 void drawFace(M5Canvas& g, int cx, int cy, const FaceState& s) {
@@ -149,10 +184,15 @@ void drawFace(M5Canvas& g, int cx, int cy, const FaceState& s) {
   eye(lx, ly, true, s, fg, bg);
 
   // 口（M5Stack-Avatar の Mouth::draw と同じ。開くほど細く高くなる）
-  const float open = s.sleeping ? 0 : (s.mouthOpen < 0 ? 0 : (s.mouthOpen > 1 ? 1 : s.mouthOpen));
-  const float h = (MOUTH_MIN_H + (MOUTH_MAX_H - MOUTH_MIN_H) * open) * PART_SCALE;
-  const float w = (MOUTH_MIN_W + (MOUTH_MAX_W - MOUTH_MIN_W) * (1 - open)) * PART_SCALE;
-  rect(MOUTH_X - w / 2, MOUTH_Y - h / 2, w, h, fg);
+  // Watch で日付を出している時は、縦長の口（喋る時の口パクより優先）
+  if (s.dateOpen > 0) {
+    dateMouth(s, fg);
+  } else {
+    const float open = s.sleeping ? 0 : (s.mouthOpen < 0 ? 0 : (s.mouthOpen > 1 ? 1 : s.mouthOpen));
+    const float h = (MOUTH_MIN_H + (MOUTH_MAX_H - MOUTH_MIN_H) * open) * PART_SCALE;
+    const float w = (MOUTH_MIN_W + (MOUTH_MAX_W - MOUTH_MIN_W) * (1 - open)) * PART_SCALE;
+    rect(MOUTH_X - w / 2, MOUTH_Y - h / 2, w, h, fg);
+  }
 
   if (s.sleeping) {
     zzz(s.zzzMs);
